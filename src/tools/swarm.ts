@@ -91,13 +91,17 @@ export const listSwarmsTool = defineTool({
     await requireSwarmSupport();
     const swarms = await wrapApiCall("listSwarms", () => komodo.client.read("ListSwarms", LIST_ALL), abortSignal);
 
-    const allItems = swarms.map((s: SwarmListItem) => ({
-      id: s.id,
-      name: s.name,
-      state: s.info.state,
-      server_ids: s.info.server_ids,
-      ...(s.info.err ? { err: typeof s.info.err === "string" ? s.info.err : JSON.stringify(s.info.err) } : {}),
-    }));
+    const allItems = swarms.map((s: SwarmListItem) => {
+      // Typed as an object by the SDK, but tolerate a plain string at runtime.
+      const err: unknown = s.info.err;
+      return {
+        id: s.id,
+        name: s.name,
+        state: s.info.state,
+        server_ids: s.info.server_ids,
+        ...(err ? { err: typeof err === "string" ? err : JSON.stringify(err) } : {}),
+      };
+    });
 
     const { items, page } = paginate(allItems, args.cursor, args.page_size);
     const payload = { items: [...items], page };

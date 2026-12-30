@@ -6,6 +6,7 @@
  * @module tools/schemas/procedure
  */
 
+import { Types } from "komodo_client";
 import { z } from "mcp-server-framework";
 import { resourceNameSchema } from "./validators.js";
 import { actionResultSchema, pageOutputSchema, resourceLinkSchema } from "./shared.js";
@@ -97,7 +98,7 @@ export const procedureConfigSchema = z
       .optional()
       .describe("Stages run sequentially; executions inside a stage run in parallel"),
     schedule_format: z
-      .enum(["English", "Cron"])
+      .nativeEnum(Types.ScheduleFormat)
       .optional()
       .describe("Schedule expression format — Cron expression or natural-language English"),
     schedule: z

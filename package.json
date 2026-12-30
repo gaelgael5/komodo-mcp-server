@@ -65,6 +65,7 @@
     "mcp-server-framework": "^1.2.0"
   },
   "overrides": {
+    "@opentelemetry/instrumentation-http": "^0.222.0",
     "zod": "$zod"
   },
   "devDependencies": {

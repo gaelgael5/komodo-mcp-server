@@ -17,7 +17,7 @@ import { AuthenticationError } from "./classes.js";
  */
 export function formatError(error: Error): string {
   let deepest = error;
-  let current: unknown = error.cause;
+  let current = error.cause;
   while (current instanceof Error) {
     if (current.message) deepest = current;
     current = current.cause;
