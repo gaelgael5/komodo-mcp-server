@@ -108,7 +108,7 @@ export function permissionLevelOf(permission: unknown): Types.PermissionLevel {
       : permission !== null && typeof permission === "object" && "level" in permission
         ? permission.level
         : undefined;
-  const known = PERMISSION_LEVELS.find((candidate) => String(candidate) === level);
+  const known = PERMISSION_LEVELS.find((candidate: string) => candidate === level);
   if (known === undefined) throw new Error("Unexpected Komodo permission value: invalid permission level");
   return known;
 }
