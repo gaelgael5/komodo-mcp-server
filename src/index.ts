@@ -37,6 +37,7 @@ import {
 import { configureKomodoConnections, stopKomodoConnections, resolveAuth, KomodoClient } from "./client.js";
 import { AuthenticationError } from "./errors/index.js";
 import { buildKomodoContext, komodoAuthInfo } from "./auth/komodo-identity.js";
+import { acceptApiKeyBearer } from "./auth/api-key-bearer.js";
 import { komodoLoginPage } from "./auth/login.js";
 import { resolveScrubOptions } from "./utils/redact.js";
 
@@ -136,7 +137,7 @@ if (authActive) {
         verify: async (username, password) => {
           try {
             const jwt = await KomodoClient.loginForJwt(url, username, password);
-            return komodoAuthInfo(await buildKomodoContext(url, jwt, "local"), jwt);
+            return komodoAuthInfo(await buildKomodoContext(url, { type: "jwt", jwt }, "local"), jwt);
           } catch (err) {
             if (err instanceof AuthenticationError) return null; // bad credentials / disabled → reject
             throw err; // unexpected (e.g. Komodo unreachable) → surfaced as a server error
@@ -152,7 +153,9 @@ if (authActive) {
 
       authConfig = {
         enabled: true,
-        provider,
+        provider: config.MCP_AUTH_API_KEY_BEARER
+          ? acceptApiKeyBearer(provider, (pair) => buildKomodoContext(url, { type: "api-key", ...pair }, "api-key"))
+          : provider,
         callbackHandler,
         ...(localLoginHandler && { localLoginHandler }),
         issuerUrl: new URL(mcpServerUrl),
@@ -165,7 +168,10 @@ if (authActive) {
         scopeFilterCapabilities: true,
       };
 
-      logger.info("MCP authentication enabled — local login");
+      logger.info(
+        "MCP authentication enabled — local login%s",
+        config.MCP_AUTH_API_KEY_BEARER ? " + Komodo API key (bearer)" : "",
+      );
     } catch (err) {
       logger.error(
         "SECURITY: OAuth provider initialization failed — failing closed (all requests rejected): %s",

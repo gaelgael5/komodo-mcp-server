@@ -180,7 +180,8 @@ HTTP mode.
 **2. Users signing in to the MCP server** (HTTP/HTTPS) - **on by default** since 1.5.0. Each person
 logs in with their own Komodo username and password and gets their own session with their own
 permissions. Turn it off with `MCP_AUTH_ENABLED=false` (an open network server is then read-only);
-`stdio` is local and never authenticated.
+`stdio` is local and never authenticated. A client that can send a fixed header can use a Komodo API
+key instead of the login page: see [`MCP_AUTH_API_KEY_BEARER`](config/README.md#mcp-server-authentication).
 
 For the full configuration reference (env vars, config files, Docker secrets), see the **[Configuration Guide](config/README.md)**.
 

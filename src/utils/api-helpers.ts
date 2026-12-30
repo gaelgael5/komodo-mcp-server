@@ -49,21 +49,21 @@ const TIMEOUT_ERROR_CODES = new Set(["ECONNABORTED", "UND_ERR_CONNECT_TIMEOUT"])
  *
  * Reads the current tool context's auth (via AsyncLocalStorage, set by the framework
  * before each handler runs):
- * - **Authenticated** request → a client scoped to that user's minted Komodo JWT, built
+ * - **Authenticated** request → a client scoped to that user's own Komodo credential, built
  *   fresh from the request's own `auth.extra` so users are strictly isolated.
  * - **Anonymous** request (stdio, or HTTP with auth disabled) → the global service
  *   connection from the `[komodo]` credentials.
  *
  * Synchronous by design (no `await` at the ~80 call sites): the per-user client is a thin,
- * stateless JWT wrapper, and the global connection is already established at startup.
+ * stateless wrapper, and the global connection is already established at startup.
  */
 export function requireClient(): KomodoClient {
   const auth = getCurrentToolContext()?.auth;
   const identity = komodoIdentity.read(auth);
 
   if (identity) {
-    // Authenticated Komodo user → their own JWT-scoped client.
-    return connectUserClient(identity.komodoJwt);
+    // Authenticated Komodo user → a client on their own credential.
+    return connectUserClient(identity.credential);
   }
 
   if (auth) {

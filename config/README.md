@@ -178,6 +178,7 @@ connection above. Only applies to `http`/`https`; `stdio` is local and never aut
 | Variable | Config Key | Default | Description |
 |----------|-----------|---------|-------------|
 | `MCP_AUTH_ENABLED` | `auth.enabled` | `true` | Require clients to sign in |
+| `MCP_AUTH_API_KEY_BEARER` | *(environment only)* | `false` | Also accept a Komodo API key as the bearer token |
 | `MCP_AUTH_REQUIRED_SCOPES` | `auth.required_scopes` | - | Required scopes for `/mcp` (advanced) |
 
 > The RFC 9728 Protected Resource Metadata URL is derived automatically from the public base URL
@@ -186,6 +187,21 @@ connection above. Only applies to `http`/`https`; `stdio` is local and never aut
 **Enabled (default):** clients sign in via a browser username/password login against Komodo; each
 user gets an isolated, per-user Komodo session with their own permissions, and every tool call is
 permission-checked on Komodo before it runs.
+
+**Komodo API key instead of the browser login (`MCP_AUTH_API_KEY_BEARER=true`):** for clients that
+can send a fixed request header, such as a Claude custom connector. No sign-in page, and nothing
+to renew when the server restarts:
+
+```
+Authorization: Bearer <api key>:<api secret>
+```
+
+- The caller acts as the Komodo user the key belongs to, with that user's permissions. Create a
+  dedicated service user in Komodo with only the rights it needs, and give the key an expiry date.
+- Deleting the key in Komodo cuts access at once. A change of permissions reaches the tool list
+  within a minute.
+- The key travels with every request and is stored by the client: use HTTPS only.
+- The browser login keeps working next to it.
 
 **Disabled (`MCP_AUTH_ENABLED=false`) on a network transport:** the server runs **read-only** for
 anonymous callers - write/exec/delete tools (including `komodo_exec`) are hidden from `tools/list`

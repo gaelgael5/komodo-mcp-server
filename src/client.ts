@@ -25,6 +25,11 @@ const logger = baseLogger.child({ component: "KomodoClient" });
 // Client Type
 // ============================================================================
 
+/** What a user's Komodo calls authenticate with: a JWT minted at login, or their API key. */
+export type KomodoUserCredential =
+  | { readonly type: "jwt"; readonly jwt: string }
+  | { readonly type: "api-key"; readonly key: string; readonly secret: string };
+
 /** The raw komodo_client instance type */
 type KomodoClientInstance = ReturnType<typeof createKomodoClient>;
 
@@ -166,6 +171,13 @@ export class KomodoClient {
     logger.trace("Creating JWT client for %s", url);
     const client = createKomodoClient(url, { type: "jwt", params: { jwt } });
     return new KomodoClient(url, client);
+  }
+
+  /** Connect with a user's own credential, whichever kind it is. */
+  static connectWithCredential(baseUrl: string, credential: KomodoUserCredential): KomodoClient {
+    return credential.type === "jwt"
+      ? KomodoClient.connectWithJwt(baseUrl, credential.jwt)
+      : KomodoClient.connectWithApiKey(baseUrl, credential.key, credential.secret);
   }
 
   /**
@@ -447,7 +459,7 @@ let globalConnection: KomodoConnection | null = null;
  * - **Anonymous mode** (stdio, or HTTP with auth disabled): establish a single global
  *   connection from the `[komodo]` credentials and keep it healthy via its monitor.
  * - **Authenticated mode** (HTTP + auth): create nothing here — every request resolves a
- *   per-user client from its own minted Komodo JWT (see {@link connectUserClient}).
+ *   per-user client from its own Komodo credential (see {@link connectUserClient}).
  *
  * @param opts.anonymousMode - true for stdio / auth-disabled HTTP
  */
@@ -499,18 +511,18 @@ export async function configureKomodoConnections(opts: { anonymousMode: boolean 
 }
 
 /**
- * Build the Komodo client for an authenticated user from their minted JWT.
+ * Build the Komodo client for an authenticated user from their own credential.
  *
- * The client is a thin, stateless wrapper over the JWT (no socket/timer), built fresh per
- * call so it always carries the current request's token — and so one user's call can never
+ * The client is a thin, stateless wrapper over the credential (no socket/timer), built fresh per
+ * call so it always carries the current request's credential — and so one user's call can never
  * resolve another user's connection.
  *
- * @param jwt - The user's Komodo JWT (from `auth.extra`)
+ * @param credential - The user's Komodo credential (from `auth.extra`)
  * @throws {ClientNotConfiguredError} when no Komodo URL is configured
  */
-export function connectUserClient(jwt: string): KomodoClient {
+export function connectUserClient(credential: KomodoUserCredential): KomodoClient {
   if (!komodoBaseUrl) throw ClientNotConfiguredError.notConfigured();
-  return KomodoClient.connectWithJwt(komodoBaseUrl, jwt);
+  return KomodoClient.connectWithCredential(komodoBaseUrl, credential);
 }
 
 /** The global service client (anonymous mode), or `null` when none is connected. */
