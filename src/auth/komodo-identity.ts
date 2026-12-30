@@ -87,11 +87,30 @@ function levelRank(level: Types.PermissionLevel | string | undefined): number {
   }
 }
 
-/** Extract the level from a `User.all` entry (which is a level string or `{ level, specific }`). */
-function entryLevel(entry: Types.PermissionLevelAndSpecifics | Types.PermissionLevel | undefined): number {
-  if (entry === undefined) return 0;
-  if (typeof entry === "string") return levelRank(entry);
-  return levelRank(entry.level);
+const PERMISSION_LEVELS: readonly Types.PermissionLevel[] = Object.values(Types.PermissionLevel);
+
+/**
+ * The level of a permission value as Komodo writes it.
+ *
+ * Komodo serialises a permission without resource-specific extras as the bare level
+ * (`"Read"`) and one with extras as `{ level, specific }` — in `User.all` and in the
+ * `GetPermission` response alike, whatever the generated client types say (#217).
+ * A missing entry is no permission. Anything else is refused rather than read as some
+ * level: an unknown permission must not be cached or treated as authorized.
+ *
+ * @throws Error when the value is no permission Komodo knows
+ */
+export function permissionLevelOf(permission: unknown): Types.PermissionLevel {
+  if (permission === undefined) return Types.PermissionLevel.None;
+  const level =
+    typeof permission === "string"
+      ? permission
+      : permission !== null && typeof permission === "object" && "level" in permission
+        ? permission.level
+        : undefined;
+  const known = PERMISSION_LEVELS.find((candidate) => String(candidate) === level);
+  if (known === undefined) throw new Error("Unexpected Komodo permission value: invalid permission level");
+  return known;
 }
 
 /**
@@ -119,7 +138,7 @@ export function deriveKomodoScopes(user: Types.User, permissions: readonly Types
 
   if (user.all) {
     for (const entry of Object.values(user.all)) {
-      maxRank = Math.max(maxRank, entryLevel(entry));
+      maxRank = Math.max(maxRank, levelRank(permissionLevelOf(entry)));
     }
   }
   for (const permission of permissions) {
@@ -206,7 +225,7 @@ export function summarizeResourcePermissions(user: Types.User): Record<string, s
   if (!user.all) return undefined;
   const summary: Record<string, string> = {};
   for (const [resourceType, entry] of Object.entries(user.all)) {
-    const level = typeof entry === "string" ? entry : entry.level;
+    const level = permissionLevelOf(entry);
     if (level !== Types.PermissionLevel.None) {
       summary[resourceType] = level;
     }
