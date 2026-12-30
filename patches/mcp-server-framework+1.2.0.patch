@@ -1,0 +1,33 @@
+diff --git a/node_modules/mcp-server-framework/build/config/env.js b/node_modules/mcp-server-framework/build/config/env.js
+index 8d36195..a4b67ee 100644
+--- a/node_modules/mcp-server-framework/build/config/env.js
++++ b/node_modules/mcp-server-framework/build/config/env.js
+@@ -71,7 +71,7 @@ export const frameworkEnvSchema = z
+         .transform((val) => parseDuration(val))
+         .pipe(z.number().int().positive())
+         .optional(),
+-    OTEL_METRICS_EXPORTER: commaSeparatedList({ lowercase: true }).default("prometheus"),
++    OTEL_METRICS_EXPORTER: commaSeparatedList({ lowercase: true }).prefault("prometheus"),
+ })
+     .superRefine((data, ctx) => {
+     const violations = validateConfigConstraints(data);
+diff --git a/node_modules/mcp-server-framework/build/utils/zod-helpers.js b/node_modules/mcp-server-framework/build/utils/zod-helpers.js
+index 93bed09..550ad7b 100644
+--- a/node_modules/mcp-server-framework/build/utils/zod-helpers.js
++++ b/node_modules/mcp-server-framework/build/utils/zod-helpers.js
+@@ -40,7 +40,7 @@ export function byteSizeSchema(defaultValue) {
+             return z.NEVER;
+         }
+     })
+-        .default(defaultValue);
++        .prefault(defaultValue);
+ }
+ export function durationSchema(defaultValue) {
+     return z
+@@ -54,5 +54,5 @@ export function durationSchema(defaultValue) {
+             return z.NEVER;
+         }
+     })
+-        .default(defaultValue);
++        .prefault(defaultValue);
+ }

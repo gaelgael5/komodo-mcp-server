@@ -35,6 +35,8 @@ RUN npm ci
 
 # Copy only necessary source files for build (optimizes layer caching)
 COPY tsconfig*.json ./
+# Dependency patches, applied by the build script (npm install scripts are disabled)
+COPY patches/ ./patches/
 COPY src/ ./src/
 
 # Build TypeScript
