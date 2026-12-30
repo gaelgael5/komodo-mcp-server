@@ -5,7 +5,7 @@
  * into the MCP session:
  *
  * - {@link komodoIdentity} — a typed `auth.extra` codec (built on the framework's
- *   {@link defineAuthExtra}) carrying the user's stable id, username, minted Komodo JWT,
+ *   {@link defineAuthExtra}) carrying the user's stable id, username, Komodo credential,
  *   admin flag, and a compact permission summary. The producer is `mapUserInfo`
  *   (`src/index.ts`); consumers read it via `getCurrentToolContext().auth` (the per-user
  *   Komodo client in `requireClient`, plus audit/logging).
@@ -19,8 +19,9 @@
 import { Types } from "komodo_client";
 import { defineAuthExtra, logAuditEvent, type AuthInfo } from "mcp-server-framework";
 import { ToolScopes, type ToolScope } from "../config/scopes.js";
-import { KomodoClient } from "../client.js";
-import { AuthenticationError } from "../errors/index.js";
+import { KomodoClient, type KomodoUserCredential } from "../client.js";
+import { AuthenticationError, ConnectionError, extractKomodoError, isAuthRejection } from "../errors/index.js";
+import { config } from "../config/index.js";
 
 // ============================================================================
 // Identity payload (auth.extra)
@@ -33,14 +34,14 @@ import { AuthenticationError } from "../errors/index.js";
  * means no valid MCP session (enforced upstream in the auth hooks).
  */
 export interface KomodoIdentity extends Record<string, unknown> {
-  /** Authentication method: an upstream OAuth provider, or local username/password. */
-  readonly provider: "google" | "github" | "oidc" | "local";
+  /** Authentication method: an upstream OAuth provider, local username/password, or a Komodo API key. */
+  readonly provider: "google" | "github" | "oidc" | "local" | "api-key";
   /** Stable Komodo user id (`_id.$oid`, falling back to username) — the session/connection key. */
   readonly komodoUserId: string;
   /** Globally-unique Komodo username. */
   readonly username: string;
-  /** Komodo JWT minted by `ExchangeProviderTokenForJwt`, used for this user's API calls. */
-  readonly komodoJwt: string;
+  /** What this user's API calls authenticate with: the JWT minted at login, or their API key. */
+  readonly credential: KomodoUserCredential;
   /** Whether the user holds global admin / super-admin in Komodo. */
   readonly isAdmin: boolean;
   /**
@@ -65,7 +66,7 @@ export interface KomodoIdentity extends Record<string, unknown> {
  * (`AuthContext` or `ToolContext.auth`), in both stateful and stateless transports.
  */
 export const komodoIdentity = defineAuthExtra<KomodoIdentity>(
-  (extra) => typeof extra["komodoUserId"] === "string" && typeof extra["komodoJwt"] === "string",
+  (extra) => typeof extra["komodoUserId"] === "string" && typeof extra["credential"] === "object",
 );
 
 // ============================================================================
@@ -223,22 +224,41 @@ export interface KomodoSessionContext {
   readonly identity: KomodoIdentity;
 }
 
+/** Await a Komodo call with the configured timeout, telling a refusal apart from an outage. */
+async function verdictOf<T>(komodoUrl: string, call: Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(ConnectionError.timeout(komodoUrl)), config.KOMODO_API_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([call, timeout]);
+  } catch (error) {
+    if (error instanceof ConnectionError) throw error;
+    if (isAuthRejection(error)) throw AuthenticationError.invalidCredentials();
+    throw ConnectionError.failed(komodoUrl, extractKomodoError(error));
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
- * Resolve a Komodo session from a freshly-minted Komodo JWT.
+ * Resolve a Komodo session from a user's credential (a freshly-minted JWT, or an API key).
  *
  * Verifies the user exists and is enabled (else throws {@link AuthenticationError}), pulls
  * their permissions, derives MCP scopes, and records a login audit event. Shared by the
- * OAuth flow (after `exchangeProviderToken`) and the local username/password login.
+ * OAuth flow (after `exchangeProviderToken`), the local username/password login and API keys.
  *
- * @throws {AuthenticationError} when the user is disabled — callers map this to a denial.
+ * @throws {AuthenticationError} when Komodo refuses the credential or the user is disabled —
+ *   callers map this to a denial.
+ * @throws {ConnectionError} when Komodo gives no verdict (unreachable, timeout, rate limit)
  */
 export async function buildKomodoContext(
   komodoUrl: string,
-  jwt: string,
+  credential: KomodoUserCredential,
   provider: KomodoIdentity["provider"],
 ): Promise<KomodoSessionContext> {
-  const client = KomodoClient.connectWithJwt(komodoUrl, jwt).client;
-  const user = await client.getUser();
+  const { client } = KomodoClient.connectWithCredential(komodoUrl, credential);
+  const user = await verdictOf(komodoUrl, client.getUser());
 
   if (user.enabled === false) {
     logAuditEvent({
@@ -251,7 +271,7 @@ export async function buildKomodoContext(
     throw AuthenticationError.failed(`Komodo user "${user.username}" is disabled — access denied`);
   }
 
-  const permissions = await client.read("ListPermissions", {});
+  const permissions = await verdictOf(komodoUrl, client.read("ListPermissions", {}));
   const scopes = deriveKomodoScopes(user, permissions);
   const resourcePermissions = summarizeResourcePermissions(user);
 
@@ -259,7 +279,7 @@ export async function buildKomodoContext(
     provider,
     komodoUserId: komodoUserId(user),
     username: user.username,
-    komodoJwt: jwt,
+    credential,
     isAdmin: Boolean(user.admin || user.super_admin),
     canCreateServers: Boolean(user.create_server_permissions),
     canCreateBuilds: Boolean(user.create_build_permissions),
@@ -281,7 +301,7 @@ export async function buildKomodoContext(
  * Assemble framework {@link AuthInfo} from a {@link KomodoSessionContext}.
  *
  * @param ctx - The resolved session context
- * @param token - Token string recorded on AuthInfo (upstream access token, or the Komodo JWT)
+ * @param token - Token string recorded on AuthInfo (upstream access token, the Komodo JWT, or a digest of an API key)
  * @param email - Optional email to attach to the bound identity (from OAuth userinfo)
  */
 export function komodoAuthInfo(ctx: KomodoSessionContext, token: string, email?: string): AuthInfo {

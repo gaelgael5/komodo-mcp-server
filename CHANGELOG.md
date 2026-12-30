@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 --------------------------------------------------------------
+## [1.5.2]
+
+### Added
+
+- **Sign in with a Komodo API key, without the login page.** With `MCP_AUTH_API_KEY_BEARER=true`,
+  clients may send `Authorization: Bearer <api key>:<api secret>` and act as the key's Komodo user.
+  Off by default; the browser login is unchanged.
+
+--------------------------------------------------------------
 ## [1.5.1]
 
 Security release of the `gaelgael5` fork. No change to tools or settings.

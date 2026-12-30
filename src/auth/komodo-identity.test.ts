@@ -23,7 +23,7 @@ function identity(overrides: Partial<KomodoIdentity> = {}): KomodoIdentity {
     provider: "local",
     komodoUserId: "u1",
     username: "alice",
-    komodoJwt: "jwt",
+    credential: { type: "jwt", jwt: "jwt" },
     isAdmin: false,
     canCreateServers: false,
     canCreateBuilds: false,

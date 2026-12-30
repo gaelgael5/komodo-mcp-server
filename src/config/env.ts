@@ -80,6 +80,15 @@ export const appEnvSchema = z.object({
   /** Komodo API request timeout. Accepts human-readable durations ('30s', '1m') or plain milliseconds. Default: '30s' */
   KOMODO_API_TIMEOUT_MS: durationSchema("30s").pipe(z.number().int().positive()),
 
+  // ── Client authentication (MCP-server access) ─────────────────────────────
+
+  /**
+   * Also accept a Komodo API key as the bearer token (`Authorization: Bearer <key>:<secret>`),
+   * for clients that send a fixed header instead of signing in through the browser. Environment
+   * only: the `[auth]` file section belongs to the framework. Default: false
+   */
+  MCP_AUTH_API_KEY_BEARER: booleanFromEnv(false),
+
   // ── Ephemeral resource registry (MCP-server payload offloading) ────────────
 
   /** TTL for ephemeral info/inspect resources. Accepts durations ('15m') or ms. Default: '15m' */
