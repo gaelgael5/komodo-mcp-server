@@ -1,18 +1,17 @@
 name: Deploy to Komodo
 
-# Redeploys the stack that runs this server. Called by release.yml once the image is
-# published; can also be run by hand. The stack must use a moving tag (e.g. "1").
+# Redeploys the stack that runs this server through its Komodo webhook. Called by
+# release.yml once the image is published; can also be run by hand.
 #
-# Secrets: KOMODO_URL, KOMODO_API_KEY, KOMODO_API_SECRET (a Komodo service user with
-# only Execute permission on the stack). Variable (optional): KOMODO_STACK.
+# Secrets: KOMODO_URL, KOMODO_WEBHOOK_SECRET.
+# Variables (optional): MCP_PUBLIC_URL (enables the version check), KOMODO_STACK.
+# Komodo stack: moving image tag (e.g. "1"), "Webhook Force Deploy" enabled.
 on:
   workflow_call:
     secrets:
       KOMODO_URL:
         required: true
-      KOMODO_API_KEY:
-        required: true
-      KOMODO_API_SECRET:
+      KOMODO_WEBHOOK_SECRET:
         required: true
   workflow_dispatch:
 
@@ -34,14 +33,13 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Redeploy and check health
+      - name: Redeploy and check the version online
         env:
           KOMODO_URL: ${{ secrets.KOMODO_URL }}
-          KOMODO_API_KEY: ${{ secrets.KOMODO_API_KEY }}
-          KOMODO_API_SECRET: ${{ secrets.KOMODO_API_SECRET }}
+          KOMODO_WEBHOOK_SECRET: ${{ secrets.KOMODO_WEBHOOK_SECRET }}
           KOMODO_STACK: ${{ vars.KOMODO_STACK || 'komodo-mcp' }}
-          IMAGE: ghcr.io/${{ github.repository }}
+          MCP_PUBLIC_URL: ${{ vars.MCP_PUBLIC_URL }}
         run: |
           VERSION=$(node -p "require('./package.json').version")
-          export ALLOWED_TAGS="$VERSION ${VERSION%.*} ${VERSION%%.*} latest"
+          export VERSION
           .github/deploy-komodo.sh
