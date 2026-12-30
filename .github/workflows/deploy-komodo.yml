@@ -1,0 +1,47 @@
+name: Deploy to Komodo
+
+# Redeploys the stack that runs this server. Called by release.yml once the image is
+# published; can also be run by hand. The stack must use a moving tag (e.g. "1").
+#
+# Secrets: KOMODO_URL, KOMODO_API_KEY, KOMODO_API_SECRET (a Komodo service user with
+# only Execute permission on the stack). Variable (optional): KOMODO_STACK.
+on:
+  workflow_call:
+    secrets:
+      KOMODO_URL:
+        required: true
+      KOMODO_API_KEY:
+        required: true
+      KOMODO_API_SECRET:
+        required: true
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Redeploy the stack
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: github.ref == 'refs/heads/main'
+    concurrency:
+      group: deploy-komodo
+      cancel-in-progress: false
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+        with:
+          persist-credentials: false
+
+      - name: Redeploy and check health
+        env:
+          KOMODO_URL: ${{ secrets.KOMODO_URL }}
+          KOMODO_API_KEY: ${{ secrets.KOMODO_API_KEY }}
+          KOMODO_API_SECRET: ${{ secrets.KOMODO_API_SECRET }}
+          KOMODO_STACK: ${{ vars.KOMODO_STACK || 'komodo-mcp' }}
+          IMAGE: ghcr.io/${{ github.repository }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          export ALLOWED_TAGS="$VERSION ${VERSION%.*} ${VERSION%%.*} latest"
+          .github/deploy-komodo.sh
