@@ -26,7 +26,7 @@ import {
   elicitConfirmation,
 } from "mcp-server-framework";
 import { connectUserClient, getGlobalClient } from "../client.js";
-import { komodoIdentity, meetsPermissionLevel, canCreateResource } from "../auth/komodo-identity.js";
+import { komodoIdentity, meetsPermissionLevel, permissionLevelOf, canCreateResource } from "../auth/komodo-identity.js";
 import type { CreatableResourceType } from "../auth/komodo-identity.js";
 import { config } from "../config/index.js";
 
@@ -145,6 +145,81 @@ function cachePermission(key: string, entry: CachedPermission): void {
   permissionCache.set(key, entry);
 }
 
+/** What Komodo calls a resource id (a Mongo ObjectId) — as opposed to the resource's name. */
+const RESOURCE_ID = /^[0-9a-f]{24}$/i;
+
+/** Komodo's list request per resource kind — the generic way to turn a resource name into its id. */
+const LIST_REQUEST = {
+  Swarm: "ListSwarms",
+  Server: "ListServers",
+  Stack: "ListStacks",
+  Deployment: "ListDeployments",
+  Build: "ListBuilds",
+  Repo: "ListRepos",
+  Procedure: "ListProcedures",
+  Action: "ListActions",
+  Builder: "ListBuilders",
+  Alerter: "ListAlerters",
+  ResourceSync: "ListResourceSyncs",
+} as const satisfies Record<Exclude<Types.ResourceTarget["type"], "System">, Types.ReadRequest["type"]>;
+
+/** The Komodo reads the permission pre-check needs — injectable so the rule can be tested. */
+export interface PermissionReader {
+  /** `GetPermission` for the calling user, in either of the forms Komodo answers with. */
+  readonly getPermission: (
+    target: Types.ResourceTarget,
+  ) => Promise<Types.PermissionLevelAndSpecifics | Types.PermissionLevel>;
+  /** The id of the resource called `name`, or `undefined` when the caller can see none by that name. */
+  readonly findResourceId: (type: Types.ResourceTarget["type"], name: string) => Promise<string | undefined>;
+}
+
+/**
+ * The calling user's permission level on `target`, as Komodo will enforce it on the real call.
+ *
+ * Tools take a resource by id or by name, but Komodo weighs a grant on one specific resource
+ * only when it is asked by **id** — asked by name it reports the user's base level for the
+ * resource kind. A name is therefore resolved to its id first. Without that, a user whose
+ * access comes from a per-resource grant would be turned away from exactly the resources they
+ * were given. A name the caller cannot see is passed on as it is: Komodo then answers with the
+ * base level, or says that there is no such resource.
+ *
+ * @param reader - Komodo reads on behalf of the calling user
+ * @param target - The resource, by id or name
+ */
+export async function effectivePermissionLevel(
+  reader: PermissionReader,
+  target: Types.ResourceTarget,
+): Promise<Types.PermissionLevel> {
+  const id = RESOURCE_ID.test(target.id)
+    ? target.id
+    : ((await reader.findResourceId(target.type, target.id)) ?? target.id);
+  return permissionLevelOf(await reader.getPermission({ ...target, id }));
+}
+
+/** {@link PermissionReader} backed by the calling user's own Komodo client. */
+function komodoPermissionReader(client: KomodoClient): PermissionReader {
+  // One call signature for the eleven list requests — they all take a name filter and
+  // return items that carry `id` and `name`.
+  const listByName = client.client.read as unknown as (
+    type: Types.ReadRequest["type"],
+    params: { query: { names: string[] } },
+  ) => Promise<ReadonlyArray<{ id: string; name: string }>>;
+
+  return {
+    getPermission: (target) =>
+      wrapApiCall(`check permission on ${target.type} '${target.id}'`, () =>
+        client.client.read("GetPermission", { target }),
+      ),
+    findResourceId: async (type, name) => {
+      if (type === "System") return undefined;
+      const matches = await wrapApiCall(`look up ${type} '${name}'`, () =>
+        listByName(LIST_REQUEST[type], { query: { names: [name] } }),
+      );
+      return matches.find((resource) => resource.name === name)?.id;
+    },
+  };
+}
+
 /**
  * Record "what this call touched" on the `tool.call` audit entry.
  *
@@ -245,11 +320,7 @@ export async function requireKomodoPermission(
   if (cached && cached.expiresAt > now) {
     level = cached.level;
   } else {
-    const client = requireClient();
-    const result = await wrapApiCall(`check permission on ${target.type} '${target.id}'`, () =>
-      client.client.read("GetPermission", { target }),
-    );
-    level = result.level;
+    level = await effectivePermissionLevel(komodoPermissionReader(requireClient()), target);
     cachePermission(cacheKey, { level, expiresAt: now + PERMISSION_CACHE_TTL_MS });
   }
 
