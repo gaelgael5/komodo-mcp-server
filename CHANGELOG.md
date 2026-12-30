@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 --------------------------------------------------------------
+## [1.5.1]
+
+Security release of the `gaelgael5` fork. No change to tools or settings.
+
+### Security
+
+- **zod 3 -> zod 4.** Fixes GHSA-mrhx-c7xc-m3w5 (memory exhaustion while validating oversized
+  collections). `npm audit` now reports no vulnerabilities.
+- `mcp-server-framework` 1.2.0 still targets zod 3, so the build applies a three-line patch
+  (`patches/`). Remove it once the framework supports zod 4.
+
+--------------------------------------------------------------
 ## [1.5.0]
 
 The main themes: **sign in with your own Komodo account**, **secure by default** over the network,
