@@ -277,6 +277,17 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  deploy:
+    name: Deploy to Komodo
+    needs: [check-version, build-and-push]
+    # Pre-releases do not move the tags the stack follows
+    if: github.ref == 'refs/heads/main' && needs.check-version.outputs.is_prerelease == 'false'
+    uses: ./.github/workflows/deploy-komodo.yml
+    secrets:
+      KOMODO_URL: ${{ secrets.KOMODO_URL }}
+      KOMODO_API_KEY: ${{ secrets.KOMODO_API_KEY }}
+      KOMODO_API_SECRET: ${{ secrets.KOMODO_API_SECRET }}
+
   notify:
     name: Release Summary
     runs-on: ubuntu-latest
