@@ -28,7 +28,7 @@ export const TAG_COLOR_VALUES = Object.values(Types.TagColor) as string[];
  * text field instead of an oversized dropdown; the handler validates fail-closed.
  */
 export function parseTagColor(input: string): Types.TagColor | null {
-  return TAG_COLOR_VALUES.includes(input) ? (input as Types.TagColor) : null;
+  return Object.values(Types.TagColor).find((color: string) => color === input) ?? null;
 }
 
 /** Human-facing hint describing the color naming scheme (for `.describe()` + errors). */
